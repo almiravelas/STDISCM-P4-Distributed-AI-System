@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package ocr;
+
+// OCR Service definition for distributed image processing
+service OCRService {
+    // Processes a single image and returns the extracted text
+    rpc ProcessImage(ImageRequest) returns (OCRResponse);
+    
+    // Stream processing for batch operations - client sends images, server streams results
+    rpc ProcessImageStream(stream ImageRequest) returns (stream OCRResponse);
+}
+
+// Request message containing image data
+message ImageRequest {
+    // Unique identifier for the image
+    string image_id = 1;
+    
+    // Image data in bytes (supports PNG, JPEG, etc.)
+    bytes image_data = 2;
+    
+    // Original filename for reference
+    string filename = 3;
+}
+
+// Response message containing OCR results
+message OCRResponse {
+    // Unique identifier matching the request
+    string image_id = 1;
+    
+    // Extracted text from the image
+    string extracted_text = 2;
+    
+    // Processing status
+    bool success = 3;
+    
+    // Error message if processing failed
+    string error_message = 4;
+    
+    // Original filename for reference
+    string filename = 5;
+    
+    // Confidence score (0-100)
+    float confidence = 6;
+}
