@@ -9,18 +9,22 @@ OCRProcessor::OCRProcessor(const std::string& language)
 {
     auto& logger = ThreadSafeLogger::getInstance();
     
-    // Initialize Tesseract
-    if (m_tesseract->Init(nullptr, m_language.c_str()) != 0) {
+    // Initialize Tesseract with more detailed configuration
+    if (m_tesseract->Init(nullptr, m_language.c_str(), tesseract::OEM_LSTM_ONLY) != 0) {
         logger.logError("Failed to initialize Tesseract with language: " + m_language);
         m_tesseract.reset();
         return;
     }
     
-    // Set page segmentation mode for better results
-    m_tesseract->SetPageSegMode(tesseract::PSM_AUTO);
+    // Configure Tesseract for better text recognition
+    m_tesseract->SetPageSegMode(tesseract::PSM_SINGLE_BLOCK);
+    m_tesseract->SetVariable("tessedit_char_whitelist", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?-()");
+    m_tesseract->SetVariable("user_defined_dpi", "300");
+    m_tesseract->SetVariable("tessedit_pageseg_mode", "6"); // PSM_SINGLE_BLOCK
+    m_tesseract->SetVariable("tessedit_ocr_engine_mode", "1"); // OEM_LSTM_ONLY
     
     m_initialized = true;
-    logger.logSuccess("OCR Processor initialized: lang=" + m_language + ", PSM=AUTO");
+    logger.logSuccess("OCR Processor initialized: lang=" + m_language + ", PSM=SINGLE_BLOCK, OEM=LSTM");
 }
 
 OCRProcessor::~OCRProcessor() {
@@ -30,27 +34,30 @@ OCRProcessor::~OCRProcessor() {
 }
 
 cv::Mat OCRProcessor::preprocessImage(const cv::Mat& input) {
-    cv::Mat processed;
+    cv::Mat processed, gray, thresh;
     
     // Convert to grayscale if needed
     if (input.channels() == 3) {
-        cv::cvtColor(input, processed, cv::COLOR_BGR2GRAY);
+        cv::cvtColor(input, gray, cv::COLOR_BGR2GRAY);
     } else if (input.channels() == 4) {
-        cv::cvtColor(input, processed, cv::COLOR_BGRA2GRAY);
+        cv::cvtColor(input, gray, cv::COLOR_BGRA2GRAY);
     } else {
-        processed = input.clone();
+        gray = input.clone();
     }
     
-    // Apply Gaussian blur to reduce noise
-    cv::GaussianBlur(processed, processed, cv::Size(3, 3), 0);
+    // Apply adaptive histogram equalization
+    cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(2.0, cv::Size(8, 8));
+    clahe->apply(gray, gray);
     
-    // Apply adaptive thresholding for better text detection
-    cv::adaptiveThreshold(processed, processed, 255, 
-                          cv::ADAPTIVE_THRESH_GAUSSIAN_C, 
-                          cv::THRESH_BINARY, 11, 2);
+    // Apply bilateral filter to reduce noise while preserving edges
+    cv::bilateralFilter(gray, processed, 9, 75, 75);
     
-    // Optional: Deskew the image (simplified version)
-    // More sophisticated deskewing could be implemented if needed
+    // Apply adaptive thresholding with Otsu's method
+    cv::threshold(processed, thresh, 0, 255, cv::THRESH_BINARY + cv::THRESH_OTSU);
+    
+    // Apply dilation to connect text components
+    cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(2, 2));
+    cv::dilate(thresh, processed, kernel);
     
     return processed;
 }
@@ -66,21 +73,38 @@ OCRProcessor::OCRResult OCRProcessor::performOCR(const cv::Mat& image) {
     }
     
     try {
-        // Set the image for Tesseract
+        // Set the image for Tesseract with more detailed error handling
         m_tesseract->SetImage(image.data, image.cols, image.rows, 
-                              image.channels(), static_cast<int>(image.step));
+                             image.channels(), static_cast<int>(image.step));
         
-        // Get the text
+        // Set a minimum confidence threshold
+        m_tesseract->SetVariable("tessedit_min_confidence_pct", "60");
+        
+        // Get the text with more detailed error handling
         char* outText = m_tesseract->GetUTF8Text();
         if (outText) {
             result.text = std::string(outText);
+            
+            // Clean up whitespace and newlines
+            result.text.erase(std::remove(result.text.begin(), result.text.end(), '\n'), result.text.end());
+            result.text = result.text.substr(0, result.text.find_last_not_of(" \n\r\t") + 1);
+            
             delete[] outText;
+            
+            // Get confidence score
+            result.confidence = static_cast<float>(m_tesseract->MeanTextConf());
+            
+            // Check if we got any meaningful text
+            if (result.text.empty() || 
+                (result.confidence < 60.0f && result.text.length() < 3)) {
+                result.success = false;
+                result.errorMessage = "No text detected or confidence too low";
+            } else {
+                result.success = true;
+            }
+        } else {
+            result.errorMessage = "Failed to extract text from image";
         }
-        
-        // Get confidence
-        result.confidence = static_cast<float>(m_tesseract->MeanTextConf());
-        
-        result.success = true;
         
     } catch (const std::exception& e) {
         result.errorMessage = std::string("OCR processing error: ") + e.what();

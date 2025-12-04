@@ -27,7 +27,8 @@ public:
         bool success;               ///< Whether processing was successful
         std::string errorMessage;   ///< Error message if failed
         float confidence;           ///< Confidence score (0-100)
-    };
+        std::vector<unsigned char> processedImage;  ///< Processed image data
+    };;
 
     /**
      * @brief Constructs an OCRProcessor instance

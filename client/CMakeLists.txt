@@ -19,6 +19,7 @@ set(CLIENT_SOURCES
     main.cpp
     mainwindow.cpp
     ocr_client.cpp
+    imageitemwidget.cpp
     ${PROTO_SRCS}
     ${PROTO_GRPC_SRCS}
 )
@@ -112,9 +113,13 @@ target_include_directories(ocr_client PRIVATE
     ${LEPTONICA_INCLUDE_DIRS}
 )
 
-# ------------------------
-# Link libraries
-# ------------------------
+# Set target properties
+target_include_directories(ocr_client PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/generated
+)
+
 target_link_libraries(ocr_client PRIVATE
     Qt5::Widgets
     Qt5::Network

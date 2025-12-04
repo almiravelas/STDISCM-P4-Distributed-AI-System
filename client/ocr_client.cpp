@@ -95,47 +95,55 @@ void OCRClient::processImage(const std::string& image_id,
     }
 
     m_futures.emplace_back(std::async(std::launch::async, [this, image_id, image_data, filename, callback]() {
-    try {
-        grpc::ClientContext context;
-        ocr::ImageRequest request;
-        request.set_image_id(image_id);
-        request.set_image_data(image_data.data(), image_data.size());
-        request.set_filename(filename);
+        try {
+            grpc::ClientContext context;
+            ocr::ImageRequest request;
+            request.set_image_id(image_id);
+            request.set_image_data(image_data.data(), image_data.size());
+            request.set_filename(filename);
 
-        ocr::OCRResponse response;
-        Status status = m_stub->ProcessImage(&context, request, &response);
+            ocr::OCRResponse response;
+            Status status = m_stub->ProcessImage(&context, request, &response);
 
-        if (status.ok()) {
-            QMetaObject::invokeMethod(this, [this, response]() {
-                emit resultReady(
-                    QString::fromStdString(response.image_id()),
-                    QString::fromStdString(response.filename()),
-                    QString::fromStdString(response.extracted_text()),
-                    response.success(),
-                    response.confidence()
-                );
-            });
-            if (callback) {
-                callback(response, true);
+            if (status.ok()) {
+                // Check if processed_image_data exists (FIXED: use .empty() instead of has_)
+                QByteArray processedImageData;
+                if (!response.processed_image_data().empty()) {
+                    processedImageData = QByteArray::fromStdString(response.processed_image_data());
+                }
+
+                // Emit with correct field name: extracted_text (FIXED)
+                QMetaObject::invokeMethod(this, [this, response, processedImageData]() {
+                    emit resultReady(
+                        QString::fromStdString(response.image_id()),
+                        QString::fromStdString(response.extracted_text()),
+                        response.success(),
+                        response.confidence(),
+                        processedImageData
+                    );
+                });
+                
+                if (callback) {
+                    callback(response, true);
+                }
+            } else {
+                QMetaObject::invokeMethod(this, [this, status]() {
+                    emit errorOccurred(QString("RPC failed: %1")
+                        .arg(QString::fromStdString(status.error_message())));
+                });
+                if (callback) {
+                    callback(ocr::OCRResponse(), false);
+                }
             }
-        } else {
-            QMetaObject::invokeMethod(this, [this, status]() {
-                emit errorOccurred(QString("RPC failed: %1")
-                    .arg(QString::fromStdString(status.error_message())));
+        } catch (const std::exception& e) {
+            QMetaObject::invokeMethod(this, [this, e]() {
+                emit errorOccurred(QString("Error processing image: %1").arg(e.what()));
             });
             if (callback) {
                 callback(ocr::OCRResponse(), false);
             }
         }
-    } catch (const std::exception& e) {
-        QMetaObject::invokeMethod(this, [this, e]() {
-            emit errorOccurred(QString("Error processing image: %1").arg(e.what()));
-        });
-        if (callback) {
-            callback(ocr::OCRResponse(), false);
-        }
-    }
-}));
+    }));
 }
 
 void OCRClient::processBatch(const std::vector<std::tuple<std::string, 
@@ -157,6 +165,29 @@ void OCRClient::processBatch(const std::vector<std::tuple<std::string,
             grpc::ClientContext context;
             auto stream = m_stub->ProcessImageStream(&context);
 
+            // Create a separate thread to read responses as they come in
+            std::thread reader_thread([this, &stream]() {
+                ocr::OCRResponse response;
+                while (stream->Read(&response)) {
+                    QByteArray processedImageData;
+                    if (!response.processed_image_data().empty()) {
+                        processedImageData = QByteArray::fromStdString(response.processed_image_data());
+                    }
+                    
+                    // Emit individual results as they arrive (FIXED: use extracted_text)
+                    QMetaObject::invokeMethod(this, [this, response, processedImageData]() {
+                        emit resultReady(
+                            QString::fromStdString(response.image_id()),
+                            QString::fromStdString(response.extracted_text()),
+                            response.success(),
+                            response.confidence(),
+                            processedImageData
+                        );
+                    });
+                }
+            });
+
+            // Write all images to the stream
             bool write_success = true;
             for (const auto& img : images) {
                 if (!m_connected) {
@@ -179,15 +210,16 @@ void OCRClient::processBatch(const std::vector<std::tuple<std::string,
             }
             
             stream->WritesDone();
-            ocr::OCRResponse response;
+            
+            // Wait for reader thread to finish
+            reader_thread.join();
+            
             grpc::Status status = stream->Finish();
 
             if (write_success && status.ok()) {
-                QMetaObject::invokeMethod(this, [this]() {
-                    emit resultReady("", "Batch Processing", "Batch processing completed", true, 1.0f);
-                });
                 if (callback) {
-                    callback(response, true);
+                    ocr::OCRResponse dummy_response;
+                    callback(dummy_response, true);
                 }
             } else {
                 QMetaObject::invokeMethod(this, [this, status]() {

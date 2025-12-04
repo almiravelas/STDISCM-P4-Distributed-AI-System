@@ -28,18 +28,24 @@ message OCRResponse {
     // Unique identifier matching the request
     string image_id = 1;
     
-    // Extracted text from the image
-    string extracted_text = 2;
+    // Original filename for reference (ADDED - server uses this)
+    string filename = 2;
     
-    // Processing status
-    bool success = 3;
+    // Extracted text from the image (RENAMED from 'text' to match server)
+    string extracted_text = 3;
+    
+    // Whether the processing was successful
+    bool success = 4;
     
     // Error message if processing failed
-    string error_message = 4;
+    string error_message = 5;
     
-    // Original filename for reference
-    string filename = 5;
-    
-    // Confidence score (0-100)
+    // Confidence score of the OCR result (0-100)
     float confidence = 6;
+    
+    // Processing time in milliseconds
+    int64 processing_time_ms = 7;
+    
+    // Processed image data (cleaned up version of the input image)
+    bytes processed_image_data = 8;
 }

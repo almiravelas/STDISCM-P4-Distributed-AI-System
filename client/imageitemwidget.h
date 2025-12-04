@@ -1,25 +1,26 @@
-// imageitemwidget.h
 #pragma once
 
 #include <QWidget>
 #include <QLabel>
-#include <QProgressBar>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QScrollArea>
+#include <QGroupBox>
+#include <QTextEdit>
+#include <QFileInfo>
 
 class ImageItemWidget : public QWidget {
     Q_OBJECT
+
 public:
-    explicit ImageItemWidget(QWidget* parent = nullptr);
-    void setImage(const QImage& image);
-    void setFilename(const QString& filename);
-    void setProgress(int value);
-    void setResult(const QString& text);
-    void setError(const QString& error);
+    explicit ImageItemWidget(QWidget *parent = nullptr);
+    void setData(const QPixmap &original, const QPixmap &processed, 
+                const QString &filename, const QString &text);
 
 private:
-    QLabel* m_thumbnailLabel;
-    QLabel* m_filenameLabel;
-    QLabel* m_resultLabel;
-    QProgressBar* m_progressBar;
+    QLabel *m_originalLabel;
+    QLabel *m_processedLabel;
+    QLabel *m_textLabel;
+    QLabel *m_filenameLabel;
+    QTextEdit *m_textEdit;  // Added for text display
 };

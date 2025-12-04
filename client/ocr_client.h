@@ -5,6 +5,7 @@
 #include <grpcpp/grpcpp.h>
 #include <QObject>
 #include <QString>
+#include <QByteArray>
 #include <memory>
 #include <string>
 #include <functional>
@@ -46,8 +47,9 @@ public:
 signals:
     void connectionStatusChanged(bool connected);
     void progressUpdated(int current, int total);
-    void resultReady(const QString& imageId, const QString& filename, 
-                    const QString& text, bool success, float confidence);
+    void resultReady(const QString &imageId, const QString &text, 
+                bool success, float confidence,
+                const QByteArray &processedImageData = QByteArray());
     void errorOccurred(const QString& message);
 
 private:

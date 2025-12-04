@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QUuid>
 #include <QImageReader>
 #include <QDebug>
 #include <QFileInfo>
@@ -142,6 +143,9 @@ void MainWindow::processImage(const QString &filePath)
     // Generate unique ID for this image
     QString imageId = QUuid::createUuid().toString();
     
+    // Store image data in cache for later display
+    m_imageCache[imageId] = imageData;  // ADD THIS LINE
+    
     // Create list item for this image
     QListWidgetItem *item = new QListWidgetItem(filename);
     item->setData(Qt::UserRole, imageId);
@@ -161,29 +165,43 @@ void MainWindow::processImage(const QString &filePath)
     );
 }
 
-void MainWindow::onResultReceived(const QString &imageId, const QString &filename,
-                                 const QString &text, bool success, float confidence)
-{
-    if (m_resultItems.contains(imageId)) {
-        QListWidgetItem *item = m_resultItems[imageId];
-        QString resultText = QString("%1 - %2 (Confidence: %3%)")
-            .arg(filename)
-            .arg(success ? text : "Error processing image")
-            .arg(confidence * 100, 0, 'f', 1);
-        
-        item->setText(resultText);
-        
-        // Update progress
-        m_processedImages++;
-        updateProgress(m_processedImages, m_totalImages);
-        
-        // If all images are processed, reset for next batch
-        if (m_processedImages >= m_totalImages) {
-            m_totalImages = 0;
-            m_processedImages = 0;
-            m_resultItems.clear();
-        }
+void MainWindow::onResultReceived(const QString &imageId, const QString &text, 
+                                 bool /*success*/, float /*confidence*/,
+                                 const QByteArray &processedImageData) {
+    // Find or create the list item
+    QListWidgetItem *item = m_resultItems.value(imageId, nullptr);
+    if (!item) {
+        item = new QListWidgetItem();
+        m_resultList->addItem(item);
+        m_resultItems.insert(imageId, item);
     }
+
+    // Create or get the custom widget
+    ImageItemWidget *widget = qobject_cast<ImageItemWidget*>(m_resultList->itemWidget(item));
+    if (!widget) {
+        widget = new ImageItemWidget();
+        item->setSizeHint(widget->sizeHint());
+        m_resultList->setItemWidget(item, widget);
+    }
+
+    // Load the original image
+    QPixmap originalPixmap;
+    if (m_imageCache.contains(imageId)) {
+        originalPixmap.loadFromData(m_imageCache[imageId]);
+    }
+
+    // Load the processed image if available
+    QPixmap processedPixmap;
+    if (!processedImageData.isEmpty()) {
+        processedPixmap.loadFromData(processedImageData, "PNG");
+    }
+
+    // Update the widget with the images and text
+    widget->setData(originalPixmap, processedPixmap, imageId, text);
+
+    // Update progress
+    m_processedImages++;
+    updateProgress(m_processedImages, m_totalImages);
 }
 
 void MainWindow::updateProgress(int current, int total)
