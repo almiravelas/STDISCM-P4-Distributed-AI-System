@@ -1,0 +1,7 @@
+<!-- resources.qrc -->
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>styles/style.qss</file>
+    </qresource>
+</RCC>
