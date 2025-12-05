@@ -52,7 +52,13 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Result list
     m_resultList->setAlternatingRowColors(true);
-    m_resultList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_resultList->setViewMode(QListView::ListMode);
+    m_resultList->setResizeMode(QListView::Adjust);
+    m_resultList->setUniformItemSizes(false);
+    m_resultList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_resultList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_resultList->setSelectionMode(QAbstractItemView::NoSelection);
+    m_resultList->setSpacing(10); 
 
     // Add widgets to main layout
     mainLayout->addLayout(serverLayout);
@@ -167,11 +173,12 @@ void MainWindow::processImage(const QString &filePath)
 
 void MainWindow::onResultReceived(const QString &imageId, const QString &text, 
                                  bool /*success*/, float /*confidence*/,
-                                 const QByteArray &processedImageData) {
+                                 const QByteArray &/*processedImageData*/) {
     // Find or create the list item
     QListWidgetItem *item = m_resultItems.value(imageId, nullptr);
     if (!item) {
         item = new QListWidgetItem();
+        item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
         m_resultList->addItem(item);
         m_resultItems.insert(imageId, item);
     }
@@ -190,14 +197,8 @@ void MainWindow::onResultReceived(const QString &imageId, const QString &text,
         originalPixmap.loadFromData(m_imageCache[imageId]);
     }
 
-    // Load the processed image if available
-    QPixmap processedPixmap;
-    if (!processedImageData.isEmpty()) {
-        processedPixmap.loadFromData(processedImageData, "PNG");
-    }
-
-    // Update the widget with the images and text
-    widget->setData(originalPixmap, processedPixmap, imageId, text);
+    // Update the widget with the image and text
+    widget->setData(originalPixmap, imageId, text);
 
     // Update progress
     m_processedImages++;

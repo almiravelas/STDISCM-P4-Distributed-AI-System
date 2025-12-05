@@ -1,110 +1,73 @@
 #include "imageitemwidget.h"
 #include <QFileInfo>
-#include <QScrollArea>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
 #include <QGroupBox>
 #include <QTextEdit>
 #include <QFont>
 
 ImageItemWidget::ImageItemWidget(QWidget *parent)
     : QWidget(parent)
-    , m_originalLabel(new QLabel(this))
-    , m_processedLabel(new QLabel(this))
-    , m_textLabel(new QLabel(this))
-    , m_filenameLabel(new QLabel(this))
+    , m_imageLabel(new QLabel(this))
     , m_textEdit(new QTextEdit(this))
 {
-    // Main layout
+    // Main layout will be horizontal: Image | Text
     QHBoxLayout *mainLayout = new QHBoxLayout(this);
-    mainLayout->setContentsMargins(10, 10, 10, 10);
-    mainLayout->setSpacing(15);
-    setLayout(mainLayout);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(10);
 
-    // Left side - Original and Processed images
-    QVBoxLayout *imagesLayout = new QVBoxLayout();
-    imagesLayout->setSpacing(10);
-
-    // Original image with scroll area
-    QGroupBox *originalGroup = new QGroupBox("Original Image", this);
-    QVBoxLayout *originalLayout = new QVBoxLayout(originalGroup);
-    QScrollArea *originalScroll = new QScrollArea(this);
-    originalScroll->setWidgetResizable(true);
-    originalScroll->setWidget(m_originalLabel);
-    originalScroll->setMinimumSize(300, 200);
-    originalLayout->addWidget(originalScroll);
-    originalGroup->setLayout(originalLayout);
-
-    // Processed image with scroll area
-    QGroupBox *processedGroup = new QGroupBox("Processed Image", this);
-    QVBoxLayout *processedLayout = new QVBoxLayout(processedGroup);
-    QScrollArea *processedScroll = new QScrollArea(this);
-    processedScroll->setWidgetResizable(true);
-    processedScroll->setWidget(m_processedLabel);
-    processedScroll->setMinimumSize(300, 200);
-    processedLayout->addWidget(processedScroll);
-    processedGroup->setLayout(processedLayout);
-
-    // Add image groups to the left side
-    imagesLayout->addWidget(originalGroup);
-    imagesLayout->addWidget(processedGroup);
-
-    // Right side - Extracted text
-    QGroupBox *textGroup = new QGroupBox("Extracted Text", this);
-    QVBoxLayout *textLayout = new QVBoxLayout(textGroup);
+    // Left side - Image
+    m_imageLabel->setMinimumSize(150, 150);
+    m_imageLabel->setAlignment(Qt::AlignCenter);
+    m_imageLabel->setStyleSheet(R"(
+        QLabel {
+            background-color: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 2px;
+            padding: 2px;
+        }
+    )");
+    m_imageLabel->setScaledContents(true);
+    m_imageLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     
-    // Filename
-    m_filenameLabel->setStyleSheet("font-weight: bold; color: #2c3e50;");
-    textLayout->addWidget(m_filenameLabel);
-    
-    // Text area
+    // Right side - Text
     m_textEdit->setReadOnly(true);
-    m_textEdit->setTextColor(Qt::black);
-    m_textEdit->setFont(QFont("Arial", 10));
-    m_textEdit->setStyleSheet("background-color: #f8f9fa; border: 1px solid #ddd; border-radius: 4px;");
-    textLayout->addWidget(m_textEdit);
+    m_textEdit->setFont(QFont("Segoe UI", 8));
+    m_textEdit->setStyleSheet(R"(
+        QTextEdit {
+            background-color: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 2px;
+            padding: 4px;
+            margin: 0;
+            min-width: 100px;
+            min-height: 50px;
+            max-height: 150px;
+        }
+    )");
+    m_textEdit->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_textEdit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_textEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     
-    textGroup->setLayout(textLayout);
-
-    // Add all to main layout
-    mainLayout->addLayout(imagesLayout, 2);  // 2/3 of the width
-    mainLayout->addWidget(textGroup, 1);     // 1/3 of the width
-
-    // Styling
-    setStyleSheet(
-        "QGroupBox { border: 1px solid #ddd; border-radius: 4px; margin-top: 10px; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 3px; }"
-    );
+    // Add widgets to main layout
+    mainLayout->addWidget(m_imageLabel, 1);  // Image takes more space
+    mainLayout->addWidget(m_textEdit, 1);    // Text takes less space
 }
 
-void ImageItemWidget::setData(const QPixmap &original, const QPixmap &processed, 
-                             const QString &filename, const QString &text) {
-    // Set filename
-    QFileInfo fileInfo(filename);
-    m_filenameLabel->setText(QString("File: %1").arg(fileInfo.fileName()));
-    
-    // Set original image with better scaling and aspect ratio
-    if (!original.isNull()) {
-        QPixmap scaled = original.scaledToWidth(400, Qt::SmoothTransformation);
-        m_originalLabel->setPixmap(scaled);
-        m_originalLabel->adjustSize();
+void ImageItemWidget::setData(const QPixmap &image, const QString &/*filename*/, const QString &text) {
+    // Set image
+    if (!image.isNull()) {
+        QPixmap scaled = image.scaled(
+            150, 150, 
+            Qt::KeepAspectRatio, 
+            Qt::SmoothTransformation
+        );
+        m_imageLabel->setPixmap(scaled);
     } else {
-        m_originalLabel->setText("No original image available");
-        m_originalLabel->setAlignment(Qt::AlignCenter);
+        m_imageLabel->setText("No image");
     }
-    
-    // Set processed image with better scaling and aspect ratio
-    if (!processed.isNull()) {
-        QPixmap scaled = processed.scaledToWidth(400, Qt::SmoothTransformation);
-        m_processedLabel->setPixmap(scaled);
-        m_processedLabel->adjustSize();
-    } else {
-        m_processedLabel->setText("No processed image available");
-        m_processedLabel->setAlignment(Qt::AlignCenter);
-    }
-    
-    // Set extracted text
-    m_textEdit->setText(text.isEmpty() ? "No text detected" : text);
-    
-    // Update layout
-    adjustSize();
-    updateGeometry();
+
+    // Set text
+    m_textEdit->setPlainText(text.isEmpty() ? "No text detected" : text);
+    m_textEdit->setFixedHeight(m_textEdit->document()->size().height() + 10);
 }
